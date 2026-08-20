@@ -100,6 +100,27 @@ def root():
 
 
 # ============================================================
+# TEMPORARY KEY DIAGNOSTIC
+# ============================================================
+
+@app.get("/debug-key")
+def debug_key():
+
+    key = os.getenv(
+        "PSEUDOGRAM_API_KEY",
+        ""
+    )
+
+    return {
+        "configured": bool(key),
+        "key_length": len(key),
+        "key_fingerprint": hashlib.sha256(
+            key.encode("utf-8")
+        ).hexdigest()
+    }
+
+
+# ============================================================
 # Create Rule
 # ============================================================
 
@@ -271,11 +292,6 @@ async def webhook(
 
         if comment_id:
 
-            # Remember the deletion permanently.
-            #
-            # This is important because comment.deleted
-            # can arrive BEFORE comment.created.
-
             existing_deleted = (
                 db.query(models.DeletedComment)
                 .filter(
@@ -294,8 +310,6 @@ async def webhook(
                 )
 
                 db.add(deleted_comment)
-
-            # Cancel any delivery that was already queued.
 
             pending = (
                 db.query(models.Delivery)
@@ -370,14 +384,6 @@ async def webhook(
 
     # --------------------------------------------------------
     # 7. Check whether comment was already deleted
-    #
-    # This handles out-of-order delivery:
-    #
-    # comment.deleted
-    #       ↓
-    # comment.created
-    #
-    # The created event must NOT create a DM.
     # --------------------------------------------------------
 
     deleted_comment = (
@@ -416,17 +422,11 @@ async def webhook(
 
     for rule in rules:
 
-        # Case-insensitive substring matching.
-
         if (
             rule.keyword.casefold()
             not in normalized_comment
         ):
             continue
-
-        # ----------------------------------------------------
-        # Check existing delivery.
-        # ----------------------------------------------------
 
         existing_delivery = (
             db.query(models.Delivery)
@@ -444,10 +444,6 @@ async def webhook(
             duplicates_blocked += 1
 
             continue
-
-        # ----------------------------------------------------
-        # Create delivery.
-        # ----------------------------------------------------
 
         delivery = models.Delivery(
             rule_id=rule.id,
