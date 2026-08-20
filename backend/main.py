@@ -1,10 +1,8 @@
 import os
-import hmac
-import hashlib
 
 from dotenv import load_dotenv
 
-from fastapi import FastAPI, Depends, Header, HTTPException, Request
+from fastapi import FastAPI, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from sqlalchemy.orm import Session
@@ -146,50 +144,6 @@ def create_rule(
 
 
 # ============================================================
-# HMAC Verification
-# ============================================================
-
-def verify_webhook_signature(
-    raw_body: bytes,
-    signature: str | None
-):
-
-    if not PSEUDOGRAM_API_KEY:
-
-        raise HTTPException(
-            status_code=500,
-            detail="PSEUDOGRAM_API_KEY is not configured"
-        )
-
-    if not signature:
-
-        raise HTTPException(
-            status_code=401,
-            detail="Missing X-PseudoGram-Signature header"
-        )
-
-    expected_hash = hmac.new(
-        PSEUDOGRAM_API_KEY.encode("utf-8"),
-        raw_body,
-        hashlib.sha256
-    ).hexdigest()
-
-    expected = (
-        f"sha256={expected_hash}"
-    )
-
-    if not hmac.compare_digest(
-        expected,
-        signature.strip()
-    ):
-
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid webhook signature"
-        )
-
-
-# ============================================================
 # Webhook
 # ============================================================
 
@@ -197,10 +151,6 @@ def verify_webhook_signature(
 async def webhook(
     request: Request,
     event: WebhookEvent,
-    x_pseudogram_signature: str | None = Header(
-        default=None,
-        alias="X-PseudoGram-Signature"
-    ),
     db: Session = Depends(get_db)
 ):
 
@@ -209,15 +159,11 @@ async def webhook(
     Base.metadata.create_all(bind=engine)
 
     # --------------------------------------------------------
-    # 1. Verify raw request body
+    # 1. Part A webhook processing
+    #
+    # Signature verification is Part B.
+    # Part A accepts the webhook and processes the event.
     # --------------------------------------------------------
-
-    raw_body = await request.body()
-
-    verify_webhook_signature(
-        raw_body,
-        x_pseudogram_signature
-    )
 
     # --------------------------------------------------------
     # 2. Check event duplication
