@@ -25,6 +25,11 @@ PSEUDOGRAM_API_KEY = os.getenv(
     ""
 )
 
+WEBHOOK_SECRET = os.getenv(
+    "WEBHOOK_SECRET",
+    ""
+)
+
 
 # ============================================================
 # Database
@@ -105,7 +110,11 @@ def root():
 
 @app.get("/debug-key")
 def debug_key():
-    key = os.getenv("PSEUDOGRAM_API_KEY", "")
+
+    key = os.getenv(
+        "PSEUDOGRAM_API_KEY",
+        ""
+    )
 
     return {
         "configured": bool(key),
@@ -124,9 +133,14 @@ async def debug_signature(
         alias="X-PseudoGram-Signature"
     )
 ):
+
     raw_body = await request.body()
 
-    key = os.getenv("PSEUDOGRAM_API_KEY", "")
+    # Webhook signatures must use WEBHOOK_SECRET
+    key = os.getenv(
+        "WEBHOOK_SECRET",
+        ""
+    )
 
     expected_hash = hmac.new(
         key.encode("utf-8"),
@@ -134,18 +148,32 @@ async def debug_signature(
         hashlib.sha256
     ).hexdigest()
 
-    expected = "sha256=" + expected_hash
+    expected = (
+        "sha256=" + expected_hash
+    )
 
     return {
-        "header_received": x_pseudogram_signature is not None,
-        "header_length": len(x_pseudogram_signature or ""),
-        "expected_length": len(expected),
-        "signature_matches": hmac.compare_digest(
-            expected,
-            (x_pseudogram_signature or "").strip()
-        ),
-        "body_bytes": len(raw_body)
-    }# ============================================================
+        "header_received":
+            x_pseudogram_signature is not None,
+
+        "header_length":
+            len(x_pseudogram_signature or ""),
+
+        "expected_length":
+            len(expected),
+
+        "signature_matches":
+            hmac.compare_digest(
+                expected,
+                (x_pseudogram_signature or "").strip()
+            ),
+
+        "body_bytes":
+            len(raw_body)
+    }
+
+
+# ============================================================
 # Create Rule
 # ============================================================
 
@@ -200,11 +228,11 @@ def verify_webhook_signature(
     signature: str | None
 ):
 
-    if not PSEUDOGRAM_API_KEY:
+    if not WEBHOOK_SECRET:
 
         raise HTTPException(
             status_code=500,
-            detail="PSEUDOGRAM_API_KEY is not configured"
+            detail="WEBHOOK_SECRET is not configured"
         )
 
     if not signature:
@@ -215,7 +243,7 @@ def verify_webhook_signature(
         )
 
     expected_hash = hmac.new(
-        PSEUDOGRAM_API_KEY.encode("utf-8"),
+        WEBHOOK_SECRET.encode("utf-8"),
         raw_body,
         hashlib.sha256
     ).hexdigest()
