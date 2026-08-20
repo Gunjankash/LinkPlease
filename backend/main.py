@@ -105,11 +105,7 @@ def root():
 
 @app.get("/debug-key")
 def debug_key():
-
-    key = os.getenv(
-        "PSEUDOGRAM_API_KEY",
-        ""
-    )
+    key = os.getenv("PSEUDOGRAM_API_KEY", "")
 
     return {
         "configured": bool(key),
@@ -120,7 +116,36 @@ def debug_key():
     }
 
 
-# ============================================================
+@app.post("/debug-signature")
+async def debug_signature(
+    request: Request,
+    x_pseudogram_signature: str | None = Header(
+        default=None,
+        alias="X-PseudoGram-Signature"
+    )
+):
+    raw_body = await request.body()
+
+    key = os.getenv("PSEUDOGRAM_API_KEY", "")
+
+    expected_hash = hmac.new(
+        key.encode("utf-8"),
+        raw_body,
+        hashlib.sha256
+    ).hexdigest()
+
+    expected = "sha256=" + expected_hash
+
+    return {
+        "header_received": x_pseudogram_signature is not None,
+        "header_length": len(x_pseudogram_signature or ""),
+        "expected_length": len(expected),
+        "signature_matches": hmac.compare_digest(
+            expected,
+            (x_pseudogram_signature or "").strip()
+        ),
+        "body_bytes": len(raw_body)
+    }# ============================================================
 # Create Rule
 # ============================================================
 
